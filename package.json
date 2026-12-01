@@ -1,0 +1,17 @@
+{
+  "name": "arabic-cinema-addon",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Arabic movies and series Stremio addon powered by TMDB",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "stremio-addon-sdk": "^1.6.10"
+  }
+}
