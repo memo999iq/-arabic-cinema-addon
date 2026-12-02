@@ -150,8 +150,27 @@ async function getCatalog(type, search, page) {
   }
 
   const data = await tmdb(endpoint, params);
+  let items = data.results || [];
+
+  // Keep verified, legally shareable classics visible even when their TMDB
+  // popularity is too low to appear in the normal discovery ranking.
+  if (!search && type === "movie" && page === 1) {
+    const featuredIds = ["261676"]; // Aïn el Ghazal (1924), public-domain copy on Wikimedia Commons
+    const featured = await Promise.all(featuredIds.map(async id => {
+      try {
+        return await tmdb(`/movie/${id}`);
+      } catch (error) {
+        console.error(`Featured movie ${id}:`, error.message);
+        return null;
+      }
+    }));
+    const featuredItems = featured.filter(Boolean);
+    const seenIds = new Set(items.map(item => String(item.id)));
+    items = [...featuredItems.filter(item => !seenIds.has(String(item.id))), ...items];
+  }
+
   return {
-    metas: (data.results || []).map(item => toMeta(item, type))
+    metas: items.map(item => toMeta(item, type))
   };
 }
 
