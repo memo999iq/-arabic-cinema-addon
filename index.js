@@ -299,11 +299,30 @@ function readStreams() {
   }
 }
 
+function youtubeIdFromUrl(value) {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (parsed.hostname === "youtu.be") {
+      return parsed.pathname.split("/").filter(Boolean)[0] || null;
+    }
+    if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].includes(parsed.hostname)) {
+      if (parsed.pathname === "/watch") return parsed.searchParams.get("v");
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      if (["embed", "shorts", "live"].includes(parts[0])) return parts[1] || null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function validStreamList(streams) {
   if (!Array.isArray(streams)) return [];
 
   return streams.filter(stream => {
     if (!stream || typeof stream !== "object") return false;
+    if (typeof stream.ytId === "string" && stream.ytId.trim()) return true;
     const candidate = typeof stream.url === "string"
       ? stream.url
       : (typeof stream.externalUrl === "string" ? stream.externalUrl : "");
@@ -311,20 +330,27 @@ function validStreamList(streams) {
 
     try {
       const parsed = new URL(candidate);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        return false;
-      }
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
     } catch {
       return false;
     }
-
-    return true;
   }).map(stream => {
     const title = typeof stream.title === "string" && stream.title.trim()
       ? stream.title.trim()
       : (typeof stream.name === "string" && stream.name.trim()
         ? stream.name.trim()
         : "تشغيل مباشر");
+
+    if (typeof stream.ytId === "string" && stream.ytId.trim()) {
+      return { title, ytId: stream.ytId.trim() };
+    }
+
+    const candidate = typeof stream.url === "string"
+      ? stream.url
+      : stream.externalUrl;
+    const ytId = youtubeIdFromUrl(candidate);
+    if (ytId) return { title, ytId };
+
     if (typeof stream.url === "string") return { title, url: stream.url };
     return { title, externalUrl: stream.externalUrl };
   });
