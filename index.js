@@ -23,6 +23,13 @@ const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/";
 const STREAMS_FILE = path.join(__dirname, "streams.json");
 const PAGE_SIZE = 20;
 
+// Optional external stream provider. Configure these in Render environment.
+const STREAM_PROVIDER_URL = process.env.STREAM_PROVIDER_URL;
+const STREAM_PROVIDER_TOKEN = process.env.STREAM_PROVIDER_TOKEN;
+const STREAM_PROVIDER_TIMEOUT = Number(
+  process.env.STREAM_PROVIDER_TIMEOUT || 12000
+);
+
 // Countries commonly used for Arabic-language productions.
 // TMDB country filtering is based on production/origin country, not spoken language.
 const ARAB_COUNTRIES = [
@@ -293,13 +300,50 @@ function validStreamList(streams) {
   }).map(stream => ({
     title: typeof stream.title === "string" && stream.title.trim()
       ? stream.title.trim()
-      : "تشغيل مباشر",
+      : (typeof stream.name === "string" && stream.name.trim()
+        ? stream.name.trim()
+        : "تشغيل مباشر"),
     url: stream.url
   }));
 }
 
+async function getProviderStreams(type, id) {
+  if (!STREAM_PROVIDER_URL) return [];
+
+  try {
+    const url = new URL(STREAM_PROVIDER_URL);
+    url.searchParams.set("type", type);
+    url.searchParams.set("id", id);
+
+    const headers = { accept: "application/json" };
+    if (STREAM_PROVIDER_TOKEN) {
+      headers.authorization = `Bearer ${STREAM_PROVIDER_TOKEN}`;
+    }
+
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(
+        Number.isFinite(STREAM_PROVIDER_TIMEOUT) && STREAM_PROVIDER_TIMEOUT > 0
+          ? STREAM_PROVIDER_TIMEOUT
+          : 12000
+      )
+    });
+
+    if (!response.ok) {
+      throw new Error(`Provider returned HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    return validStreamList(data.streams);
+  } catch (error) {
+    console.error("Stream provider:", error.message);
+    return [];
+  }
+}
+
 builder.defineStreamHandler(async ({ type, id }) => {
   const database = readStreams();
+  let localStreams = [];
 
   if (type === "movie") {
     const match = typeof id === "string"
@@ -307,27 +351,28 @@ builder.defineStreamHandler(async ({ type, id }) => {
       : null;
 
     if (!match) return { streams: [] };
-
-    return {
-      streams: validStreamList(database.movie?.[match[1]])
-    };
-  }
-
-  if (type === "series") {
+    localStreams = validStreamList(database.movie?.[match[1]]);
+  } else if (type === "series") {
     const match = typeof id === "string"
       ? id.match(/^ar_series_(\d+):(\d+):(\d+)$/)
       : null;
 
     if (!match) return { streams: [] };
-
     const key = `${match[1]}:${match[2]}:${match[3]}`;
-
-    return {
-      streams: validStreamList(database.series?.[key])
-    };
+    localStreams = validStreamList(database.series?.[key]);
+  } else {
+    return { streams: [] };
   }
 
-  return { streams: [] };
+  const providerStreams = await getProviderStreams(type, id);
+  const seen = new Set();
+  const streams = [...localStreams, ...providerStreams].filter(stream => {
+    if (seen.has(stream.url)) return false;
+    seen.add(stream.url);
+    return true;
+  });
+
+  return { streams };
 });
 
 const addonInterface = builder.getInterface();

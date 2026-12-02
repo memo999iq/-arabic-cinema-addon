@@ -18,6 +18,9 @@
 ```env
 TMDB_API_KEY=YOUR_TMDB_API_KEY
 PORT=7000
+STREAM_PROVIDER_URL=
+STREAM_PROVIDER_TOKEN=
+STREAM_PROVIDER_TIMEOUT=12000
 ```
 
 لا ترفع `.env` إلى GitHub. الملف مستثنى في `.gitignore`.
@@ -76,6 +79,26 @@ http://127.0.0.1:7000/manifest.json
 
 يقبل المشروع روابط HTTP وHTTPS. يجب أن تكون الروابط قابلة للوصول مباشرة من Stremio وأن يكون لديك الحق في توزيع المحتوى.
 
+### ربط مزوّد تشغيل خارجي مرخّص (اختياري)
+
+يمكنك بدل إدخال كل رابط يدويًا ضبط متغيرات البيئة التالية في Render:
+
+- `STREAM_PROVIDER_URL`: عنوان API الخاص بمزوّد التشغيل الذي تملك حق استخدامه.
+- `STREAM_PROVIDER_TOKEN`: رمز الوصول (اختياري)، ويرسل كـ Bearer token.
+- `STREAM_PROVIDER_TIMEOUT`: مهلة الطلب بالميلي ثانية (اختياري، الافتراضي 12000).
+
+ستضيف الإضافة تلقائيًا معاملَي `type` و`id` إلى العنوان. يجب أن يعيد المزوّد JSON بهذا الشكل:
+
+```json
+{
+  "streams": [
+    { "title": "مصدر مرخّص", "url": "https://example.com/video.mp4" }
+  ]
+}
+```
+
+للفيلم تكون `type=movie` و`id=ar_movie_<TMDB_ID>`، وللحلقة تكون `type=series` و`id=ar_series_<TMDB_ID>:<SEASON>:<EPISODE>`. تُدمج روابط المزوّد مع الروابط الموجودة في `streams.json`، وتُحذف الروابط المكررة. عند تعطل المزوّد تبقى الإضافة تعمل وتعرض المصادر المحلية إن وجدت.
+
 ## 4. اختبار نقاط النهاية
 
 - Manifest: `/manifest.json`
@@ -97,6 +120,7 @@ http://127.0.0.1:7000/manifest.json
    - Instance Type: Free (إذا كانت متاحة لحسابك/منطقتك)
 6. من **Environment** أضف:
    - `TMDB_API_KEY` = مفتاح TMDB
+   - `STREAM_PROVIDER_URL` و`STREAM_PROVIDER_TOKEN` إذا كان لديك مزوّد تشغيل مرخّص.
    - لا تضبط `PORT` يدويًا؛ Render يمرره تلقائيًا.
 7. اضغط Deploy وانتظر نجاح النشر.
 8. افتح `https://YOUR-SERVICE.onrender.com/manifest.json`.
