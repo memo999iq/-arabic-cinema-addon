@@ -304,10 +304,13 @@ function validStreamList(streams) {
 
   return streams.filter(stream => {
     if (!stream || typeof stream !== "object") return false;
-    if (typeof stream.url !== "string") return false;
+    const candidate = typeof stream.url === "string"
+      ? stream.url
+      : (typeof stream.externalUrl === "string" ? stream.externalUrl : "");
+    if (!candidate) return false;
 
     try {
-      const parsed = new URL(stream.url);
+      const parsed = new URL(candidate);
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
         return false;
       }
@@ -316,14 +319,15 @@ function validStreamList(streams) {
     }
 
     return true;
-  }).map(stream => ({
-    title: typeof stream.title === "string" && stream.title.trim()
+  }).map(stream => {
+    const title = typeof stream.title === "string" && stream.title.trim()
       ? stream.title.trim()
       : (typeof stream.name === "string" && stream.name.trim()
         ? stream.name.trim()
-        : "تشغيل مباشر"),
-    url: stream.url
-  }));
+        : "تشغيل مباشر");
+    if (typeof stream.url === "string") return { title, url: stream.url };
+    return { title, externalUrl: stream.externalUrl };
+  });
 }
 
 async function getProviderStreams(type, id) {
